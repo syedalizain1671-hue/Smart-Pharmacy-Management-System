@@ -9,7 +9,7 @@ namespace SmartPharmacySystem.Data
         // All 4 members ONLY edit Server=... here if their SQL Server name is different
         // Common values: "localhost", "localhost\\SQLEXPRESS", or "(localdb)\\MSSQLLocalDB"
         public static string ConnectionString { get; } =
-            @"Server=localhost\SQLEXPRESS;Database=SmartPharmacyDB;Integrated Security=True;TrustServerCertificate=True;";
+            @"Server=ahmify;Database=SmartPharmacyDB;Integrated Security=True;TrustServerCertificate=True;";
 
         public static SqlConnection GetConnection()
         {
