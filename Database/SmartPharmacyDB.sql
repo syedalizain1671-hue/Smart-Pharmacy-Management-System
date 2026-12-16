@@ -19,6 +19,9 @@ CREATE TABLE Users (
     CreatedAt    DATETIME2     NOT NULL DEFAULT SYSDATETIME()
 );
 
+ALTER TABLE Users
+ADD Email NVARCHAR(120) NULL;
+
 -- ALI ZAIN: Categories
 CREATE TABLE Categories (
     CategoryID   INT IDENTITY(1,1) PRIMARY KEY,
