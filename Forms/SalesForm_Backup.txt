@@ -1,0 +1,585 @@
+
+using System;
+using System.Collections.Generic;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+using Microsoft.Data.SqlClient;
+using SmartPharmacySystem.Data;
+
+namespace SmartPharmacySystem.Forms
+{
+    public class SalesForm : Form
+    {
+        private ComboBox cmbCustomer = new();
+        private ComboBox cmbMedicine = new();
+        private NumericUpDown numQuantity = new();
+        private NumericUpDown numDiscount = new();
+        private ComboBox cmbPayment = new();
+        private DataGridView dgvCart = new();
+
+        private Label lblSubtotal = new();
+        private Label lblTotal = new();
+
+        private Button btnAdd = new();
+        private Button btnRemove = new();
+        private Button btnAddCustomer = new();
+
+        private List<CartItem> cart = new();
+
+        public SalesForm()
+        {
+            InitializeSalesForm();
+            LoadCustomers();
+            LoadMedicines();
+        }
+
+        private void InitializeSalesForm()
+        {
+            Text = "Smart Pharmacy - Sales & Billing";
+            Size = new Size(1050, 700);
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Color.WhiteSmoke;
+
+            Label heading = new Label
+            {
+                Text = "SALES & BILLING MANAGEMENT",
+                Font = new Font("Segoe UI", 19, FontStyle.Bold),
+                ForeColor = Color.DarkGreen,
+                Location = new Point(25, 20),
+                AutoSize = true
+            };
+
+            Label customerLabel = CreateLabel("Customer", 30, 85);
+
+            cmbCustomer.Location = new Point(30, 115);
+            cmbCustomer.Size = new Size(180, 32);
+            cmbCustomer.DropDownStyle = ComboBoxStyle.DropDownList;
+
+            btnAddCustomer.Text = "+ Add Customer";
+            btnAddCustomer.Location = new Point(220, 112);
+            btnAddCustomer.Size = new Size(90, 38);
+            btnAddCustomer.BackColor = Color.DarkGreen;
+            btnAddCustomer.ForeColor = Color.White;
+            btnAddCustomer.FlatStyle = FlatStyle.Flat;
+            btnAddCustomer.Click += BtnAddCustomer_Click;
+
+            Label medicineLabel = CreateLabel("Medicine / Batch", 320, 85);
+
+            cmbMedicine.Location = new Point(320, 115);
+            cmbMedicine.Size = new Size(330, 32);
+            cmbMedicine.DropDownStyle = ComboBoxStyle.DropDownList;
+
+            Label quantityLabel = CreateLabel("Quantity", 690, 85);
+
+            numQuantity.Location = new Point(690, 115);
+            numQuantity.Size = new Size(100, 32);
+            numQuantity.Minimum = 1;
+            numQuantity.Maximum = 100000;
+
+            btnAdd.Text = "Add to Cart";
+            btnAdd.Location = new Point(820, 110);
+            btnAdd.Size = new Size(150, 40);
+            btnAdd.BackColor = Color.DarkGreen;
+            btnAdd.ForeColor = Color.White;
+            btnAdd.FlatStyle = FlatStyle.Flat;
+            btnAdd.Click += BtnAdd_Click;
+
+            dgvCart.Location = new Point(30, 180);
+            dgvCart.Size = new Size(940, 300);
+            dgvCart.AllowUserToAddRows = false;
+            dgvCart.ReadOnly = true;
+            dgvCart.AutoSizeColumnsMode =
+                DataGridViewAutoSizeColumnsMode.Fill;
+            dgvCart.SelectionMode =
+                DataGridViewSelectionMode.FullRowSelect;
+            dgvCart.MultiSelect = false;
+            dgvCart.RowHeadersVisible = false;
+
+            dgvCart.Columns.Add("Medicine", "Medicine");
+            dgvCart.Columns.Add("Batch", "Batch Number");
+            dgvCart.Columns.Add("Quantity", "Quantity");
+            dgvCart.Columns.Add("Price", "Unit Price");
+            dgvCart.Columns.Add("LineTotal", "Line Total");
+
+            btnRemove.Text = "Remove Selected";
+            btnRemove.Location = new Point(30, 495);
+            btnRemove.Size = new Size(150, 38);
+            btnRemove.Click += BtnRemove_Click;
+
+            Label discountLabel = CreateLabel("Discount (Rs.)", 30, 555);
+
+            numDiscount.Location = new Point(30, 585);
+            numDiscount.Size = new Size(150, 30);
+            numDiscount.Maximum = 100000000;
+            numDiscount.DecimalPlaces = 2;
+            numDiscount.ValueChanged += (s, e) => CalculateTotal();
+
+            Label paymentLabel = CreateLabel("Payment Method", 220, 555);
+
+            cmbPayment.Location = new Point(220, 585);
+            cmbPayment.Size = new Size(180, 30);
+            cmbPayment.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbPayment.Items.AddRange(
+                new object[] { "Cash", "Card", "Online" });
+            cmbPayment.SelectedIndex = 0;
+
+            lblSubtotal.Text = "Subtotal: Rs. 0.00";
+            lblSubtotal.Location = new Point(650, 550);
+            lblSubtotal.AutoSize = true;
+            lblSubtotal.Font = new Font("Segoe UI", 12);
+
+            lblTotal.Text = "Total: Rs. 0.00";
+            lblTotal.Location = new Point(650, 590);
+            lblTotal.AutoSize = true;
+            lblTotal.Font = new Font("Segoe UI", 16, FontStyle.Bold);
+            lblTotal.ForeColor = Color.DarkGreen;
+
+            Controls.AddRange(new Control[]
+            {
+                heading,
+                customerLabel,
+                cmbCustomer,
+                btnAddCustomer,
+                medicineLabel,
+                cmbMedicine,
+                quantityLabel,
+                numQuantity,
+                btnAdd,
+                dgvCart,
+                btnRemove,
+                discountLabel,
+                numDiscount,
+                paymentLabel,
+                cmbPayment,
+                lblSubtotal,
+                lblTotal
+            });
+        }
+
+        private Label CreateLabel(string text, int x, int y)
+        {
+            return new Label
+            {
+                Text = text,
+                Location = new Point(x, y),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 10, FontStyle.Bold)
+            };
+        }
+
+        // LOAD CUSTOMERS FROM DATABASE
+
+        private void LoadCustomers(int? selectedCustomerID = null)
+        {
+            try
+            {
+                using SqlConnection con = DatabaseHelper.GetConnection();
+
+                using SqlCommand cmd = new SqlCommand(
+                    @"SELECT CustomerID, FullName
+                      FROM Customers
+                      ORDER BY FullName", con);
+
+                con.Open();
+
+                using SqlDataReader reader = cmd.ExecuteReader();
+
+                List<CustomerItem> customers = new();
+
+                while (reader.Read())
+                {
+                    customers.Add(new CustomerItem
+                    {
+                        CustomerID = Convert.ToInt32(reader["CustomerID"]),
+                        FullName = reader["FullName"].ToString() ?? ""
+                    });
+                }
+
+                cmbCustomer.DataSource = null;
+                cmbCustomer.DisplayMember = "FullName";
+                cmbCustomer.ValueMember = "CustomerID";
+                cmbCustomer.DataSource = customers;
+
+                if (selectedCustomerID.HasValue)
+                {
+                    cmbCustomer.SelectedValue = selectedCustomerID.Value;
+                }
+                else if (customers.Count > 0)
+                {
+                    cmbCustomer.SelectedIndex = 0;
+                }
+                else
+                {
+                    cmbCustomer.SelectedIndex = -1;
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to load customers:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        // ADD NEW CUSTOMER
+
+        private void BtnAddCustomer_Click(object? sender, EventArgs e)
+        {
+            using Form customerForm = new Form();
+
+            customerForm.Text = "Add New Customer";
+            customerForm.Size = new Size(420, 430);
+            customerForm.StartPosition = FormStartPosition.CenterParent;
+            customerForm.FormBorderStyle = FormBorderStyle.FixedDialog;
+            customerForm.MaximizeBox = false;
+            customerForm.MinimizeBox = false;
+            customerForm.BackColor = Color.WhiteSmoke;
+
+            Label heading = new Label
+            {
+                Text = "ADD NEW CUSTOMER",
+                Font = new Font("Segoe UI", 15, FontStyle.Bold),
+                ForeColor = Color.DarkGreen,
+                Location = new Point(25, 20),
+                AutoSize = true
+            };
+
+            TextBox txtName = new TextBox();
+            TextBox txtPhone = new TextBox();
+            TextBox txtEmail = new TextBox();
+            TextBox txtAddress = new TextBox();
+
+            Label lblName = CreateLabel("Full Name *", 30, 75);
+            txtName.Location = new Point(30, 100);
+            txtName.Size = new Size(340, 28);
+
+            Label lblPhone = CreateLabel("Phone Number", 30, 140);
+            txtPhone.Location = new Point(30, 165);
+            txtPhone.Size = new Size(340, 28);
+
+            Label lblEmail = CreateLabel("Email (Optional)", 30, 205);
+            txtEmail.Location = new Point(30, 230);
+            txtEmail.Size = new Size(340, 28);
+
+            Label lblAddress = CreateLabel("Address (Optional)", 30, 270);
+            txtAddress.Location = new Point(30, 295);
+            txtAddress.Size = new Size(340, 28);
+
+            Button btnSave = new Button
+            {
+                Text = "Save Customer",
+                Location = new Point(230, 340),
+                Size = new Size(140, 35),
+                BackColor = Color.DarkGreen,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat
+            };
+
+            btnSave.Click += (s, ev) =>
+            {
+                string fullName = txtName.Text.Trim();
+                string phone = txtPhone.Text.Trim();
+                string email = txtEmail.Text.Trim();
+                string address = txtAddress.Text.Trim();
+
+                if (string.IsNullOrWhiteSpace(fullName))
+                {
+                    MessageBox.Show(
+                        "Please enter customer name.",
+                        "Validation",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+
+                    txtName.Focus();
+                    return;
+                }
+
+                try
+                {
+                    int newCustomerID;
+
+                    using (SqlConnection con = DatabaseHelper.GetConnection())
+                    using (SqlCommand cmd = new SqlCommand(@"
+                        INSERT INTO Customers
+                            (FullName, Phone, Email, Address, CreatedAt)
+                        OUTPUT INSERTED.CustomerID
+                        VALUES
+                            (@FullName, @Phone, @Email, @Address,
+                             SYSDATETIME())", con))
+                    {
+                        cmd.Parameters.Add(
+                            "@FullName", SqlDbType.NVarChar, 255
+                        ).Value = fullName;
+
+                        cmd.Parameters.Add(
+                            "@Phone", SqlDbType.NVarChar, 50
+                        ).Value = string.IsNullOrWhiteSpace(phone)
+                            ? DBNull.Value : phone;
+
+                        cmd.Parameters.Add(
+                            "@Email", SqlDbType.NVarChar, 255
+                        ).Value = string.IsNullOrWhiteSpace(email)
+                            ? DBNull.Value : email;
+
+                        cmd.Parameters.Add(
+                            "@Address", SqlDbType.NVarChar, 500
+                        ).Value = string.IsNullOrWhiteSpace(address)
+                            ? DBNull.Value : address;
+
+                        con.Open();
+
+                        newCustomerID =
+                            Convert.ToInt32(cmd.ExecuteScalar());
+                    }
+
+                    LoadCustomers(newCustomerID);
+
+                    MessageBox.Show(
+                        "Customer added successfully!",
+                        "Success",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+
+                    customerForm.DialogResult = DialogResult.OK;
+                    customerForm.Close();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        "Unable to save customer:\n" + ex.Message,
+                        "Database Error",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                }
+            };
+
+            customerForm.Controls.AddRange(new Control[]
+            {
+                heading,
+                lblName, txtName,
+                lblPhone, txtPhone,
+                lblEmail, txtEmail,
+                lblAddress, txtAddress,
+                btnSave
+            });
+
+            customerForm.AcceptButton = btnSave;
+
+            customerForm.ShowDialog(this);
+        }
+
+        // LOAD AVAILABLE MEDICINES
+
+        private void LoadMedicines()
+        {
+            try
+            {
+                using SqlConnection con = DatabaseHelper.GetConnection();
+
+                string query = @"
+                    SELECT
+                        b.BatchID,
+                        m.MedicineName,
+                        b.BatchNumber,
+                        b.ExpiryDate,
+                        b.CurrentQuantity,
+                        b.SellingPrice
+                    FROM MedicineBatches b
+                    INNER JOIN Medicines m
+                        ON b.MedicineID = m.MedicineID
+                    WHERE
+                        m.IsActive = 1
+                        AND b.CurrentQuantity > 0
+                        AND b.IsRecalled = 0
+                        AND b.ExpiryDate > CAST(GETDATE() AS DATE)
+                    ORDER BY m.MedicineName, b.ExpiryDate";
+
+                using SqlCommand cmd = new SqlCommand(query, con);
+
+                con.Open();
+
+                using SqlDataReader reader = cmd.ExecuteReader();
+
+                List<MedicineBatchItem> medicines = new();
+
+                while (reader.Read())
+                {
+                    medicines.Add(new MedicineBatchItem
+                    {
+                        BatchID = Convert.ToInt32(reader["BatchID"]),
+                        MedicineName =
+                            reader["MedicineName"].ToString() ?? "",
+                        BatchNumber =
+                            reader["BatchNumber"].ToString() ?? "",
+                        ExpiryDate =
+                            Convert.ToDateTime(reader["ExpiryDate"]),
+                        AvailableQuantity =
+                            Convert.ToInt32(reader["CurrentQuantity"]),
+                        SellingPrice =
+                            Convert.ToDecimal(reader["SellingPrice"])
+                    });
+                }
+
+                cmbMedicine.DataSource = null;
+                cmbMedicine.DisplayMember = "DisplayText";
+                cmbMedicine.ValueMember = "BatchID";
+                cmbMedicine.DataSource = medicines;
+
+                if (medicines.Count == 0)
+                    cmbMedicine.SelectedIndex = -1;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Unable to load medicines:\n" + ex.Message,
+                    "Database Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        // ADD MEDICINE TO CART
+
+        private void BtnAdd_Click(object? sender, EventArgs e)
+        {
+            if (cmbMedicine.SelectedItem is not MedicineBatchItem medicine)
+            {
+                MessageBox.Show("Please select a medicine.");
+                return;
+            }
+
+            int quantity = (int)numQuantity.Value;
+
+            int alreadyInCart = cart
+                .Where(x => x.BatchID == medicine.BatchID)
+                .Sum(x => x.Quantity);
+
+            if (quantity + alreadyInCart > medicine.AvailableQuantity)
+            {
+                MessageBox.Show(
+                    $"Only {medicine.AvailableQuantity - alreadyInCart} units are available.");
+                return;
+            }
+
+            CartItem? existing = cart.FirstOrDefault(
+                x => x.BatchID == medicine.BatchID);
+
+            if (existing != null)
+            {
+                existing.Quantity += quantity;
+            }
+            else
+            {
+                cart.Add(new CartItem
+                {
+                    BatchID = medicine.BatchID,
+                    MedicineName = medicine.MedicineName,
+                    BatchNumber = medicine.BatchNumber,
+                    Quantity = quantity,
+                    UnitPrice = medicine.SellingPrice
+                });
+            }
+
+            RefreshCart();
+            CalculateTotal();
+
+            numQuantity.Value = 1;
+        }
+
+        // REFRESH CART
+
+        private void RefreshCart()
+        {
+            dgvCart.Rows.Clear();
+
+            foreach (CartItem item in cart)
+            {
+                dgvCart.Rows.Add(
+                    item.MedicineName,
+                    item.BatchNumber,
+                    item.Quantity,
+                    item.UnitPrice.ToString("N2"),
+                    item.LineTotal.ToString("N2"));
+            }
+        }
+
+        // REMOVE SELECTED MEDICINE
+
+        private void BtnRemove_Click(object? sender, EventArgs e)
+        {
+            if (dgvCart.CurrentRow == null)
+                return;
+
+            int index = dgvCart.CurrentRow.Index;
+
+            if (index >= 0 && index < cart.Count)
+            {
+                cart.RemoveAt(index);
+                RefreshCart();
+                CalculateTotal();
+            }
+        }
+
+        // CALCULATE BILL
+
+        private void CalculateTotal()
+        {
+            decimal subtotal = cart.Sum(x => x.LineTotal);
+            decimal discount = numDiscount.Value;
+
+            if (discount > subtotal)
+            {
+                discount = subtotal;
+                numDiscount.Value = discount;
+            }
+
+            decimal total = subtotal - discount;
+
+            lblSubtotal.Text = $"Subtotal: Rs. {subtotal:N2}";
+            lblTotal.Text = $"Total: Rs. {total:N2}";
+        }
+
+        // CUSTOMER MODEL
+
+        private class CustomerItem
+        {
+            public int CustomerID { get; set; }
+            public string FullName { get; set; } = "";
+
+            public override string ToString() => FullName;
+        }
+
+        // MEDICINE MODEL
+
+        private class MedicineBatchItem
+        {
+            public int BatchID { get; set; }
+            public string MedicineName { get; set; } = "";
+            public string BatchNumber { get; set; } = "";
+            public DateTime ExpiryDate { get; set; }
+            public int AvailableQuantity { get; set; }
+            public decimal SellingPrice { get; set; }
+
+            public string DisplayText =>
+                $"{MedicineName} | Batch: {BatchNumber} | " +
+                $"Stock: {AvailableQuantity} | Rs. {SellingPrice:N2}";
+        }
+
+        // CART MODEL
+
+        private class CartItem
+        {
+            public int BatchID { get; set; }
+            public string MedicineName { get; set; } = "";
+            public string BatchNumber { get; set; } = "";
+            public int Quantity { get; set; }
+            public decimal UnitPrice { get; set; }
+
+            public decimal LineTotal => Quantity * UnitPrice;
+        }
+    }
+}

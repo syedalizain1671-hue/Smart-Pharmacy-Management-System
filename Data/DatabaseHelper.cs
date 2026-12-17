@@ -1,3 +1,4 @@
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.SqlClient;
@@ -6,10 +7,16 @@ namespace SmartPharmacySystem.Data
 {
     public static class DatabaseHelper
     {
-        // All 4 members ONLY edit Server=... here if their SQL Server name is different
-        // Common values: "localhost", "localhost\\SQLEXPRESS", or "(localdb)\\MSSQLLocalDB"
-        public static string ConnectionString { get; } =
-            @"Server=desktop-ts6iqho;Database=SmartPharmacyDB;Integrated Security=True;TrustServerCertificate=True;";
+        public static string ConnectionString
+        {
+            get
+            {
+                string server = GetConfigValue("DB_SERVER", @"localhost\SQLEXPRESS");
+                string database = GetConfigValue("DB_NAME", "SmartPharmacyDB");
+
+                return $"Server={server};Database={database};Integrated Security=True;TrustServerCertificate=True;";
+            }
+        }
 
         public static SqlConnection GetConnection()
         {
@@ -21,6 +28,62 @@ namespace SmartPharmacySystem.Data
         {
             byte[] bytes = SHA256.HashData(Encoding.UTF8.GetBytes(password));
             return Convert.ToHexString(bytes);
+        }
+
+        private static string GetConfigValue(string key, string fallback)
+        {
+            string? envPath = FindEnvFile();
+            if (envPath != null)
+            {
+                foreach (var rawLine in File.ReadAllLines(envPath))
+                {
+                    var line = rawLine.Trim();
+                    if (string.IsNullOrWhiteSpace(line) || line.StartsWith("#"))
+                        continue;
+
+                    var idx = line.IndexOf('=');
+                    if (idx <= 0)
+                        continue;
+
+                    var k = line[..idx].Trim();
+                    var v = line[(idx + 1)..].Trim().Trim('"').Trim('\'');
+                    if (k.Equals(key, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(v))
+                        return v;
+                }
+            }
+
+            return Environment.GetEnvironmentVariable(key) ?? fallback;
+        }
+
+        private static string? FindEnvFile()
+        {
+            string[] candidates =
+            {
+                Path.Combine(AppContext.BaseDirectory, ".env"),
+                Path.Combine(Directory.GetCurrentDirectory(), ".env"),
+                SafeCombine(AppContext.BaseDirectory, "..", "..", "..", ".env"),
+                SafeCombine(AppContext.BaseDirectory, "..", "..", "..", "..", ".env")
+            };
+
+            foreach (var path in candidates)
+            {
+                if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+                    return path;
+            }
+
+            return null;
+        }
+
+        private static string SafeCombine(params string[] parts)
+        {
+            try
+            {
+                return Path.GetFullPath(Path.Combine(parts));
+            }
+            catch
+            {
+                return string.Empty;
+            }
         }
     }
 

@@ -5,6 +5,7 @@ using MailKit.Security;
 using Microsoft.Data.SqlClient;
 using MimeKit;
 using SmartPharmacySystem.Data;
+using MailKit;
 
 namespace SmartPharmacySystem.Services
 {
