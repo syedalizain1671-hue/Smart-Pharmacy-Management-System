@@ -1,9 +1,6 @@
 using SmartPharmacySystem.Forms;
-<<<<<<< HEAD
-=======
 using PdfSharp.Fonts;
 
->>>>>>> b895213ad00ce5d32b4180079b19d260ea48f3fb
 namespace SmartPharmacySystem;
 
 static class Program
