@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Data.SqlClient;
@@ -9,28 +10,16 @@ namespace SmartPharmacySystem.Services
 {
     public class OtpService
     {
-        private readonly string _senderName = "Smart Pharmacy System";
-        private readonly string _senderEmail;
-        private readonly string _appPassword;
-
+        private const string SenderName = "Smart Pharmacy System";
         private const int OtpExpiryMinutes = 5;
         private const int MaxFailedAttempts = 5;
 
-        public OtpService()
-        {
-            _senderEmail = GetEnvValue("PHARMACY_GMAIL", "your-email@gmail.com");
-            _appPassword = GetEnvValue("PHARMACY_GMAIL_APP_PASSWORD", "xxxx xxxx xxxx xxxx");
-        }
-
-        /// <summary>
-        /// Generates a 6-digit OTP, saves it in MSSQL, and sends it to the user's Gmail.
-        /// </summary>
         public async Task<(bool Success, string Message)> SendOtpAsync(int userId, string recipientEmail, string fullName = "Pharmacist")
         {
             if (string.IsNullOrWhiteSpace(recipientEmail))
-                return (false, "No email address is registered for this user.");
+                return (false, "Please enter an email address.");
 
-            string otpCode = GenerateSixDigitOtp();
+            string otpCode = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
             DateTime expiresAt = DateTime.UtcNow.AddMinutes(OtpExpiryMinutes);
 
             try
@@ -39,36 +28,28 @@ namespace SmartPharmacySystem.Services
                 {
                     await conn.OpenAsync();
 
-                    // 1. Mark any previous unused OTPs for this user as used
-                    string invalidateSql = @"
-                        UPDATE OtpVerifications
-                        SET IsUsed = 1
-                        WHERE UserID = @UserID AND IsUsed = 0;";
-
-                    using (SqlCommand cmdInvalidate = new SqlCommand(invalidateSql, conn))
+                    using (SqlCommand cmd = new SqlCommand(
+                        "UPDATE OtpVerifications SET IsUsed = 1 WHERE UserID = @UserID AND IsUsed = 0;", conn))
                     {
-                        cmdInvalidate.Parameters.AddWithValue("@UserID", userId);
-                        await cmdInvalidate.ExecuteNonQueryAsync();
+                        cmd.Parameters.AddWithValue("@UserID", userId);
+                        await cmd.ExecuteNonQueryAsync();
                     }
 
-                    // 2. Insert new OTP record
                     string insertSql = @"
                         INSERT INTO OtpVerifications (UserID, Email, OtpCode, ExpiresAt, IsUsed, FailedAttempts, CreatedAt)
                         VALUES (@UserID, @Email, @OtpCode, @ExpiresAt, 0, 0, SYSUTCDATETIME());";
 
-                    using (SqlCommand cmdInsert = new SqlCommand(insertSql, conn))
+                    using (SqlCommand cmd = new SqlCommand(insertSql, conn))
                     {
-                        cmdInsert.Parameters.AddWithValue("@UserID", userId);
-                        cmdInsert.Parameters.AddWithValue("@Email", recipientEmail.Trim());
-                        cmdInsert.Parameters.AddWithValue("@OtpCode", otpCode);
-                        cmdInsert.Parameters.AddWithValue("@ExpiresAt", expiresAt);
-                        await cmdInsert.ExecuteNonQueryAsync();
+                        cmd.Parameters.AddWithValue("@UserID", userId);
+                        cmd.Parameters.AddWithValue("@Email", recipientEmail.Trim());
+                        cmd.Parameters.AddWithValue("@OtpCode", HashOtp(otpCode));
+                        cmd.Parameters.AddWithValue("@ExpiresAt", expiresAt);
+                        await cmd.ExecuteNonQueryAsync();
                     }
                 }
 
-                // 3. Send OTP email via Gmail SMTP
                 await SendEmailAsync(recipientEmail.Trim(), fullName, otpCode);
-
                 return (true, $"A 6-digit OTP has been sent to {recipientEmail}.");
             }
             catch (Exception ex)
@@ -77,9 +58,6 @@ namespace SmartPharmacySystem.Services
             }
         }
 
-        /// <summary>
-        /// Verifies the 6-digit OTP entered by the user.
-        /// </summary>
         public async Task<(bool IsValid, string Message)> VerifyOtpAsync(int userId, string enteredOtp)
         {
             if (string.IsNullOrWhiteSpace(enteredOtp))
@@ -93,9 +71,8 @@ namespace SmartPharmacySystem.Services
                 {
                     await conn.OpenAsync();
 
-                    // Get the latest active OTP for this user
                     string selectSql = @"
-                        SELECT TOP 1 OtpID, OtpCode, ExpiresAt, IsUsed, FailedAttempts
+                        SELECT TOP 1 OtpID, OtpCode, ExpiresAt, FailedAttempts
                         FROM OtpVerifications
                         WHERE UserID = @UserID AND IsUsed = 0
                         ORDER BY CreatedAt DESC;";
@@ -105,10 +82,10 @@ namespace SmartPharmacySystem.Services
                     DateTime expiresAt;
                     int failedAttempts;
 
-                    using (SqlCommand cmdSelect = new SqlCommand(selectSql, conn))
+                    using (SqlCommand cmd = new SqlCommand(selectSql, conn))
                     {
-                        cmdSelect.Parameters.AddWithValue("@UserID", userId);
-                        using (SqlDataReader reader = await cmdSelect.ExecuteReaderAsync())
+                        cmd.Parameters.AddWithValue("@UserID", userId);
+                        using (SqlDataReader reader = await cmd.ExecuteReaderAsync())
                         {
                             if (!await reader.ReadAsync())
                                 return (false, "No active OTP found. Please request a new OTP.");
@@ -116,36 +93,29 @@ namespace SmartPharmacySystem.Services
                             otpId = reader.GetInt32(0);
                             storedCode = reader.GetString(1);
                             expiresAt = reader.GetDateTime(2);
-                            failedAttempts = reader.GetInt32(4);
+                            failedAttempts = reader.GetInt32(3);
                         }
                     }
 
-                    // Check max attempts
                     if (failedAttempts >= MaxFailedAttempts)
                     {
                         await MarkOtpUsedAsync(conn, otpId);
                         return (false, "Too many wrong attempts. Please request a new OTP.");
                     }
 
-                    // Check expiration (UTC)
                     if (DateTime.UtcNow > expiresAt)
                     {
                         await MarkOtpUsedAsync(conn, otpId);
                         return (false, "OTP has expired. Please request a new OTP.");
                     }
 
-                    // Check code match
-                    if (!string.Equals(storedCode, enteredOtp, StringComparison.Ordinal))
+                    if (!string.Equals(storedCode, HashOtp(enteredOtp), StringComparison.OrdinalIgnoreCase))
                     {
-                        string failSql = @"
-                            UPDATE OtpVerifications
-                            SET FailedAttempts = FailedAttempts + 1
-                            WHERE OtpID = @OtpID;";
-
-                        using (SqlCommand cmdFail = new SqlCommand(failSql, conn))
+                        using (SqlCommand cmd = new SqlCommand(
+                            "UPDATE OtpVerifications SET FailedAttempts = FailedAttempts + 1 WHERE OtpID = @OtpID;", conn))
                         {
-                            cmdFail.Parameters.AddWithValue("@OtpID", otpId);
-                            await cmdFail.ExecuteNonQueryAsync();
+                            cmd.Parameters.AddWithValue("@OtpID", otpId);
+                            await cmd.ExecuteNonQueryAsync();
                         }
 
                         int remaining = MaxFailedAttempts - (failedAttempts + 1);
@@ -154,7 +124,6 @@ namespace SmartPharmacySystem.Services
                             : "Too many wrong attempts. Please request a new OTP.");
                     }
 
-                    // Valid OTP -> mark as used
                     await MarkOtpUsedAsync(conn, otpId);
                     return (true, "OTP verified successfully.");
                 }
@@ -167,27 +136,29 @@ namespace SmartPharmacySystem.Services
 
         private static async Task MarkOtpUsedAsync(SqlConnection conn, int otpId)
         {
-            string sql = "UPDATE OtpVerifications SET IsUsed = 1 WHERE OtpID = @OtpID;";
-            using (SqlCommand cmd = new SqlCommand(sql, conn))
+            using (SqlCommand cmd = new SqlCommand(
+                "UPDATE OtpVerifications SET IsUsed = 1 WHERE OtpID = @OtpID;", conn))
             {
                 cmd.Parameters.AddWithValue("@OtpID", otpId);
                 await cmd.ExecuteNonQueryAsync();
             }
         }
 
-        private static string GenerateSixDigitOtp()
-        {
-            int number = RandomNumberGenerator.GetInt32(100000, 1000000);
-            return number.ToString();
-        }
+        private static string HashOtp(string otp) =>
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(otp)));
 
-        private async Task SendEmailAsync(string toEmail, string fullName, string otpCode)
+        private static async Task SendEmailAsync(string toEmail, string fullName, string otpCode)
         {
+            string senderEmail = GetEnvValue("PHARMACY_GMAIL");
+            string appPassword = GetEnvValue("PHARMACY_GMAIL_APP_PASSWORD");
+
+            if (string.IsNullOrWhiteSpace(senderEmail) || string.IsNullOrWhiteSpace(appPassword))
+                throw new InvalidOperationException("PHARMACY_GMAIL or PHARMACY_GMAIL_APP_PASSWORD is missing in .env.");
+
             var message = new MimeMessage();
-            message.From.Add(new MailboxAddress(_senderName, _senderEmail));
+            message.From.Add(new MailboxAddress(SenderName, senderEmail));
             message.To.Add(new MailboxAddress(fullName, toEmail));
             message.Subject = "Smart Pharmacy System - Your Login OTP";
-
             message.Body = new TextPart("plain")
             {
                 Text =
@@ -203,16 +174,14 @@ Regards,
 Smart Pharmacy System"
             };
 
-            using (var client = new SmtpClient())
-            {
-                await client.ConnectAsync("smtp.gmail.com", 587, SecureSocketOptions.StartTls);
-                await client.AuthenticateAsync(_senderEmail, _appPassword);
-                await client.SendAsync(message);
-                await client.DisconnectAsync(true);
-            }
+            using var client = new SmtpClient();
+            await client.ConnectAsync("smtp.gmail.com", 587, SecureSocketOptions.StartTls);
+            await client.AuthenticateAsync(senderEmail, appPassword);
+            await client.SendAsync(message);
+            await client.DisconnectAsync(true);
         }
 
-        private static string GetEnvValue(string key, string fallback)
+        private static string GetEnvValue(string key)
         {
             string? envPath = FindEnvFile();
             if (envPath != null)
@@ -234,7 +203,7 @@ Smart Pharmacy System"
                 }
             }
 
-            return Environment.GetEnvironmentVariable(key) ?? fallback;
+            return Environment.GetEnvironmentVariable(key) ?? string.Empty;
         }
 
         private static string? FindEnvFile()
@@ -247,10 +216,8 @@ Smart Pharmacy System"
             };
 
             foreach (var path in candidates)
-            {
                 if (File.Exists(path))
                     return path;
-            }
 
             return null;
         }

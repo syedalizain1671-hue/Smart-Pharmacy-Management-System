@@ -9,7 +9,7 @@ namespace SmartPharmacySystem.Data
         // All 4 members ONLY edit Server=... here if their SQL Server name is different
         // Common values: "localhost", "localhost\\SQLEXPRESS", or "(localdb)\\MSSQLLocalDB"
         public static string ConnectionString { get; } =
-            @"Server=localhost\SQLEXPRESS;Database=SmartPharmacyDB;Integrated Security=True;TrustServerCertificate=True;";
+            @"Server=desktop-ts6iqho;Database=SmartPharmacyDB;Integrated Security=True;TrustServerCertificate=True;";
 
         public static SqlConnection GetConnection()
         {
@@ -31,6 +31,7 @@ namespace SmartPharmacySystem.Data
         public static string FullName { get; set; } = string.Empty;
         public static string Username { get; set; } = string.Empty;
         public static string Role { get; set; } = string.Empty;
+        public static string Email { get; set; } = string.Empty;
 
         public static bool IsAdmin => Role.Equals("Admin", StringComparison.OrdinalIgnoreCase);
 
@@ -40,6 +41,7 @@ namespace SmartPharmacySystem.Data
             FullName = string.Empty;
             Username = string.Empty;
             Role = string.Empty;
+            Email = string.Empty;
         }
     }
 }

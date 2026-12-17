@@ -76,6 +76,10 @@ namespace SmartPharmacySystem.Forms
                 Location = new Point(25, 148),
                 Size = new Size(340, 35)
             };
+            StartPosition = FormStartPosition.CenterScreen;   // CenterParent ki jagah (test mein parent nahi hota)
+            AcceptButton = btnVerify;                          // Enter dabane se verify ho
+            txtOtp.KeyPress += (_, e) =>                       // sirf digits allow
+                e.Handled = !char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar);
 
             Controls.AddRange(new Control[] { lblInfo, txtOtp, btnVerify, btnResend, lblStatus });
         }
