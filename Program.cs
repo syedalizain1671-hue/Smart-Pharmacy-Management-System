@@ -12,6 +12,6 @@ static class Program
         // see https://aka.ms/applicationconfiguration.
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new LoginForm());
+        Application.Run(new WastePredictionForm());
     }
 }
