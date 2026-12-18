@@ -12,6 +12,7 @@ namespace SmartPharmacySystem.Forms
         {
             InitializeComponent();
             BindUserSession();
+            ApplyRolePermissions();
             WireEvents();
             Shown += async (_, _) => await LoadDashboardDataAsync();
         }
@@ -25,16 +26,86 @@ namespace SmartPharmacySystem.Forms
             lblUserInfo.Text = $"Logged in: {displayUser}";
         }
 
+        private void ApplyRolePermissions()
+        {
+            // Admin-only module (Sohail Ameen) hidden for Pharmacist
+            btnNavUsers.Visible = UserSession.IsAdmin;
+            btnNavUsers.Enabled = UserSession.IsAdmin;
+        }
+
         private void WireEvents()
         {
             btnRefresh.Click += async (_, _) => await LoadDashboardDataAsync();
 
-            btnBatchRecall.Click += (_, _) =>
+            btnNavDashboard.Click += async (_, _) =>
             {
-                // Jab BatchRecallForm ban jaye to yahan khol lena:
-                // using var recallForm = new BatchRecallForm();
-                // recallForm.ShowDialog();
-                MessageBox.Show("Batch Recall form yahan connect hoga.", "Batch Recall");
+                SetActiveNavButton(btnNavDashboard);
+                await LoadDashboardDataAsync();
+            };
+
+            btnNavInventory.Click += async (_, _) =>
+            {
+                // TODO: using var f = new MedicineForm(); f.ShowDialog(this);
+                ShowModulePlaceholder("Medicines & Inventory", "Haseeb Sheikh");
+                await LoadDashboardDataAsync();
+            };
+
+            btnNavSales.Click += async (_, _) =>
+            {
+                SetActiveNavButton(btnNavSales);
+                try
+                {
+                    using var f = new SalesForm();
+                    f.StartPosition = FormStartPosition.CenterParent;
+                    f.ShowDialog(this);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Sales form open error: {ex.Message}", "Sales & Billing",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                finally
+                {
+                    SetActiveNavButton(btnNavDashboard);
+                    await LoadDashboardDataAsync();
+                }
+            };
+
+            btnNavWastePrediction.Click += async (_, _) =>
+            {
+                // TODO: using var f = new WastePredictionForm(); f.ShowDialog(this);
+                ShowModulePlaceholder("Medicine Waste Prediction", "Ahmad Hayat");
+                await LoadDashboardDataAsync();
+            };
+
+            btnNavSuppliers.Click += async (_, _) =>
+            {
+                // TODO: using var f = new SupplierPurchaseForm(); f.ShowDialog(this);
+                ShowModulePlaceholder("Suppliers & Purchases", "Sohail Ameen");
+                await LoadDashboardDataAsync();
+            };
+
+            btnBatchRecall.Click += async (_, _) => await OpenBatchRecallAsync();
+            btnNavBatchRecall.Click += async (_, _) => await OpenBatchRecallAsync();
+
+            btnNavReports.Click += (_, _) =>
+            {
+                // TODO: using var f = new ReportsForm(); f.ShowDialog(this);
+                ShowModulePlaceholder("Sales & Inventory Reports", "Ali Zain");
+            };
+
+            btnNavUsers.Click += async (_, _) =>
+            {
+                if (!UserSession.IsAdmin)
+                {
+                    MessageBox.Show("Only Admin can access User Management.", "Access Denied",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                // TODO: using var f = new UserManagementForm(); f.ShowDialog(this);
+                ShowModulePlaceholder("User Management", "Sohail Ameen");
+                await LoadDashboardDataAsync();
             };
 
             btnLogout.Click += (_, _) =>
@@ -42,6 +113,58 @@ namespace SmartPharmacySystem.Forms
                 UserSession.Clear();
                 Close();
             };
+        }
+
+        private async Task OpenBatchRecallAsync()
+        {
+            SetActiveNavButton(btnNavBatchRecall);
+            try
+            {
+                using var recallForm = new BatchRecallForm();
+                recallForm.StartPosition = FormStartPosition.CenterParent;
+                recallForm.ShowDialog(this);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Batch Recall form open error: {ex.Message}", "Batch Recall",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                SetActiveNavButton(btnNavDashboard);
+                await LoadDashboardDataAsync();
+            }
+        }
+
+        private void SetActiveNavButton(Button activeButton)
+        {
+            Button[] navButtons =
+            {
+                btnNavDashboard,
+                btnNavInventory,
+                btnNavSales,
+                btnNavWastePrediction,
+                btnNavSuppliers,
+                btnNavBatchRecall,
+                btnNavReports,
+                btnNavUsers
+            };
+
+            foreach (var btn in navButtons)
+            {
+                bool active = btn == activeButton;
+                btn.BackColor = active ? Color.FromArgb(13, 106, 86) : Color.FromArgb(30, 41, 59);
+                btn.Font = new Font("Segoe UI", 9.5f, active ? FontStyle.Bold : FontStyle.Regular);
+            }
+        }
+
+        private static void ShowModulePlaceholder(string moduleName, string owner)
+        {
+            MessageBox.Show(
+                $"{moduleName} module ({owner}) yahan connect hoga.",
+                moduleName,
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
         }
 
         private async Task LoadDashboardDataAsync()
@@ -55,11 +178,9 @@ namespace SmartPharmacySystem.Forms
                 using SqlConnection conn = DatabaseHelper.GetConnection();
                 await conn.OpenAsync();
 
-                // Total stock (recalled batches shamil nahi)
                 lblTotalStockVal.Text = (await TryScalarAsync(conn,
                     "SELECT ISNULL(SUM(CurrentQuantity), 0) FROM MedicineBatches WHERE IsRecalled = 0;")).ToString();
 
-                // Low stock (batch quantity <= medicine ReorderLevel)
                 lblLowStockVal.Text = (await TryScalarAsync(conn, @"
                     SELECT COUNT(*)
                     FROM MedicineBatches b
@@ -67,7 +188,6 @@ namespace SmartPharmacySystem.Forms
                     WHERE b.IsRecalled = 0
                       AND b.CurrentQuantity <= m.ReorderLevel;")).ToString();
 
-                // Expiring within 30 days (expired bhi shamil)
                 lblExpiringVal.Text = (await TryScalarAsync(conn, @"
                     SELECT COUNT(*)
                     FROM MedicineBatches
