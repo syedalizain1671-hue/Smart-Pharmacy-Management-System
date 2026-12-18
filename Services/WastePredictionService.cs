@@ -8,18 +8,30 @@ namespace SmartPharmacySystem.Services
     {
         public class PredictionResult
         {
+            public int PredictionID { get; set; }
             public int BatchID { get; set; }
+
+            public DateTime PredictionDate { get; set; }
+
             public string MedicineName { get; set; } = "";
             public string BatchNumber { get; set; } = "";
+
             public DateTime ExpiryDate { get; set; }
+
             public int CurrentQuantity { get; set; }
             public decimal AvgDailySales { get; set; }
             public int DaysToExpiry { get; set; }
+
             public decimal ExpectedSales { get; set; }
             public decimal ExpectedWastage { get; set; }
             public decimal EstimatedLoss { get; set; }
+
             public string Recommendation { get; set; } = "";
         }
+
+        // ==========================================
+        // GENERATE CURRENT PREDICTIONS
+        // ==========================================
 
         public List<PredictionResult> GeneratePredictions()
         {
@@ -87,7 +99,8 @@ namespace SmartPharmacySystem.Services
 
             while (reader.Read())
             {
-                int quantity = Convert.ToInt32(reader["CurrentQuantity"]);
+                int quantity =
+                    Convert.ToInt32(reader["CurrentQuantity"]);
 
                 decimal avgDailySales =
                     Convert.ToDecimal(reader["AvgDailySales"]);
@@ -115,33 +128,46 @@ namespace SmartPharmacySystem.Services
 
                 if (expectedWastage <= 0)
                 {
-                    recommendation = "Stock expected to sell before expiry.";
+                    recommendation =
+                        "Stock expected to sell before expiry.";
                 }
                 else if (daysToExpiry <= 7)
                 {
-                    recommendation = "URGENT: Apply discount or prioritize sales.";
+                    recommendation =
+                        "URGENT: Apply discount or prioritize sales.";
                 }
                 else if (expectedWastage >= quantity * 0.5m)
                 {
-                    recommendation = "High waste risk: Reduce stock and promote sales.";
+                    recommendation =
+                        "High waste risk: Reduce stock and promote sales.";
                 }
                 else
                 {
-                    recommendation = "Monitor stock and increase sales.";
+                    recommendation =
+                        "Monitor stock and increase sales.";
                 }
 
                 results.Add(new PredictionResult
                 {
                     BatchID = Convert.ToInt32(reader["BatchID"]),
-                    MedicineName = reader["MedicineName"].ToString() ?? "",
-                    BatchNumber = reader["BatchNumber"].ToString() ?? "",
-                    ExpiryDate = Convert.ToDateTime(reader["ExpiryDate"]),
+
+                    MedicineName =
+                        reader["MedicineName"].ToString() ?? "",
+
+                    BatchNumber =
+                        reader["BatchNumber"].ToString() ?? "",
+
+                    ExpiryDate =
+                        Convert.ToDateTime(reader["ExpiryDate"]),
+
                     CurrentQuantity = quantity,
                     AvgDailySales = avgDailySales,
                     DaysToExpiry = daysToExpiry,
+
                     ExpectedSales = Math.Round(expectedSales, 2),
                     ExpectedWastage = Math.Round(expectedWastage, 2),
                     EstimatedLoss = Math.Round(estimatedLoss, 2),
+
                     Recommendation = recommendation
                 });
             }
@@ -149,7 +175,12 @@ namespace SmartPharmacySystem.Services
             return results;
         }
 
-        public void SavePredictions(List<PredictionResult> predictions)
+        // ==========================================
+        // SAVE PREDICTIONS TO DATABASE
+        // ==========================================
+
+        public void SavePredictions(
+            List<PredictionResult> predictions)
         {
             using SqlConnection con = DatabaseHelper.GetConnection();
             con.Open();
@@ -187,18 +218,32 @@ namespace SmartPharmacySystem.Services
                         );
                     ";
 
-                    using SqlCommand cmd = new SqlCommand(
-                        query, con, transaction
-                    );
+                    using SqlCommand cmd =
+                        new SqlCommand(query, con, transaction);
 
-                    cmd.Parameters.AddWithValue("@BatchID", item.BatchID);
-                    cmd.Parameters.AddWithValue("@CurrentQuantity", item.CurrentQuantity);
-                    cmd.Parameters.AddWithValue("@AvgDailySales", item.AvgDailySales);
-                    cmd.Parameters.AddWithValue("@DaysToExpiry", item.DaysToExpiry);
-                    cmd.Parameters.AddWithValue("@ExpectedSales", item.ExpectedSales);
-                    cmd.Parameters.AddWithValue("@ExpectedWastage", item.ExpectedWastage);
-                    cmd.Parameters.AddWithValue("@EstimatedLoss", item.EstimatedLoss);
-                    cmd.Parameters.AddWithValue("@Recommendation", item.Recommendation);
+                    cmd.Parameters.AddWithValue(
+                        "@BatchID", item.BatchID);
+
+                    cmd.Parameters.AddWithValue(
+                        "@CurrentQuantity", item.CurrentQuantity);
+
+                    cmd.Parameters.AddWithValue(
+                        "@AvgDailySales", item.AvgDailySales);
+
+                    cmd.Parameters.AddWithValue(
+                        "@DaysToExpiry", item.DaysToExpiry);
+
+                    cmd.Parameters.AddWithValue(
+                        "@ExpectedSales", item.ExpectedSales);
+
+                    cmd.Parameters.AddWithValue(
+                        "@ExpectedWastage", item.ExpectedWastage);
+
+                    cmd.Parameters.AddWithValue(
+                        "@EstimatedLoss", item.EstimatedLoss);
+
+                    cmd.Parameters.AddWithValue(
+                        "@Recommendation", item.Recommendation);
 
                     cmd.ExecuteNonQuery();
                 }
@@ -210,6 +255,95 @@ namespace SmartPharmacySystem.Services
                 transaction.Rollback();
                 throw;
             }
+        }
+
+        // ==========================================
+        // LOAD PREVIOUS PREDICTION HISTORY
+        // ==========================================
+
+        public List<PredictionResult> GetPredictionHistory()
+        {
+            var results = new List<PredictionResult>();
+
+            using SqlConnection con = DatabaseHelper.GetConnection();
+            con.Open();
+
+            string query = @"
+                SELECT
+                    wp.PredictionID,
+                    wp.BatchID,
+                    wp.PredictionDate,
+                    m.MedicineName,
+                    mb.BatchNumber,
+                    mb.ExpiryDate,
+                    wp.CurrentQuantity,
+                    wp.AvgDailySales,
+                    wp.DaysToExpiry,
+                    wp.ExpectedSales,
+                    wp.ExpectedWastage,
+                    wp.EstimatedLoss,
+                    wp.Recommendation
+
+                FROM WastePredictions wp
+
+                INNER JOIN MedicineBatches mb
+                    ON wp.BatchID = mb.BatchID
+
+                INNER JOIN Medicines m
+                    ON mb.MedicineID = m.MedicineID
+
+                ORDER BY wp.PredictionDate DESC;
+            ";
+
+            using SqlCommand cmd = new SqlCommand(query, con);
+            using SqlDataReader reader = cmd.ExecuteReader();
+
+            while (reader.Read())
+            {
+                results.Add(new PredictionResult
+                {
+                    PredictionID =
+                        Convert.ToInt32(reader["PredictionID"]),
+
+                    BatchID =
+                        Convert.ToInt32(reader["BatchID"]),
+
+                    PredictionDate =
+                        Convert.ToDateTime(reader["PredictionDate"]),
+
+                    MedicineName =
+                        reader["MedicineName"].ToString() ?? "",
+
+                    BatchNumber =
+                        reader["BatchNumber"].ToString() ?? "",
+
+                    ExpiryDate =
+                        Convert.ToDateTime(reader["ExpiryDate"]),
+
+                    CurrentQuantity =
+                        Convert.ToInt32(reader["CurrentQuantity"]),
+
+                    AvgDailySales =
+                        Convert.ToDecimal(reader["AvgDailySales"]),
+
+                    DaysToExpiry =
+                        Convert.ToInt32(reader["DaysToExpiry"]),
+
+                    ExpectedSales =
+                        Convert.ToDecimal(reader["ExpectedSales"]),
+
+                    ExpectedWastage =
+                        Convert.ToDecimal(reader["ExpectedWastage"]),
+
+                    EstimatedLoss =
+                        Convert.ToDecimal(reader["EstimatedLoss"]),
+
+                    Recommendation =
+                        reader["Recommendation"].ToString() ?? ""
+                });
+            }
+
+            return results;
         }
     }
 }
