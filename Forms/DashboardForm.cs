@@ -88,10 +88,25 @@ namespace SmartPharmacySystem.Forms
             btnBatchRecall.Click += async (_, _) => await OpenBatchRecallAsync();
             btnNavBatchRecall.Click += async (_, _) => await OpenBatchRecallAsync();
 
-            btnNavReports.Click += (_, _) =>
+            btnNavReports.Click += async (_, _) =>
             {
-                // TODO: using var f = new ReportsForm(); f.ShowDialog(this);
-                ShowModulePlaceholder("Sales & Inventory Reports", "Ali Zain");
+                SetActiveNavButton(btnNavReports);
+                try
+                {
+                    using var f = new ReportsForm();
+                    f.StartPosition = FormStartPosition.CenterParent;
+                    f.ShowDialog(this);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Reports form open error: {ex.Message}", "Reports",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                finally
+                {
+                    SetActiveNavButton(btnNavDashboard);
+                    await LoadDashboardDataAsync();
+                }
             };
 
             btnNavUsers.Click += async (_, _) =>
