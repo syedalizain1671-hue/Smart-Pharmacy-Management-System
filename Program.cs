@@ -13,13 +13,6 @@ static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         // string connectionString = "Server=localhost;Database=SmartPharmacyDB;Trusted_Connection=True;TrustServerCertificate=True;";
-        try
-        {
-            Application.Run(new PurchaseHistoryReportForm());
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(ex.Message, "Startup Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-        }
+        Application.Run(new LoginForm());
     }
 }
