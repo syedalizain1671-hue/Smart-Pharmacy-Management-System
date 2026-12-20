@@ -73,16 +73,102 @@ namespace SmartPharmacySystem.Forms
 
             btnNavWastePrediction.Click += async (_, _) =>
             {
-                // TODO: using var f = new WastePredictionForm(); f.ShowDialog(this);
-                ShowModulePlaceholder("Medicine Waste Prediction", "Ahmad Hayat");
-                await LoadDashboardDataAsync();
+                SetActiveNavButton(btnNavWastePrediction);
+                try
+                {
+                    using var f = new WastePredictionForm();
+                    f.StartPosition = FormStartPosition.CenterParent;
+                    f.ShowDialog(this);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        $"Waste Prediction form open error:\n{ex.Message}",
+                        "SAHA Care Pharmacy",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error
+                    );
+                }
+                finally
+                {
+                    SetActiveNavButton(btnNavDashboard);
+                    await LoadDashboardDataAsync();
+                }
             };
 
             btnNavSuppliers.Click += async (_, _) =>
             {
-                // TODO: using var f = new SupplierPurchaseForm(); f.ShowDialog(this);
-                ShowModulePlaceholder("Suppliers & Purchases", "Sohail Ameen");
-                await LoadDashboardDataAsync();
+                SetActiveNavButton(btnNavSuppliers);
+                try
+                {
+                    using var f = new SupplierManagementForm();
+                    f.StartPosition = FormStartPosition.CenterParent;
+                    f.ShowDialog(this);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        $"Suppliers & Purchases form open error:\n{ex.Message}",
+                        "SAHA Care Pharmacy",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error
+                    );
+                }
+                finally
+                {
+                    SetActiveNavButton(btnNavDashboard);
+                    await LoadDashboardDataAsync();
+                }
+            };
+
+            btnNavManagePurchases.Click += async (_, _) =>
+            {
+                SetActiveNavButton(btnNavManagePurchases);
+                try
+                {
+                    using var f = new PurchaseManagementForm();
+                    f.StartPosition = FormStartPosition.CenterParent;
+                    f.ShowDialog(this);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        $"Manage Purchases form open error:\n{ex.Message}",
+                        "SAHA Care Pharmacy",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error
+                    );
+                }
+                finally
+                {
+                    SetActiveNavButton(btnNavDashboard);
+                    await LoadDashboardDataAsync();
+                }
+            };
+
+            btnNavPurchaseHistory.Click += async (_, _) =>
+            {
+                SetActiveNavButton(btnNavPurchaseHistory);
+                try
+                {
+                    using var f = new PurchaseHistoryReportForm();
+                    f.StartPosition = FormStartPosition.CenterParent;
+                    f.ShowDialog(this);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        $"Purchase History Report form open error:\n{ex.Message}",
+                        "SAHA Care Pharmacy",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error
+                    );
+                }
+                finally
+                {
+                    SetActiveNavButton(btnNavDashboard);
+                    await LoadDashboardDataAsync();
+                }
             };
 
             btnBatchRecall.Click += async (_, _) => await OpenBatchRecallAsync();
@@ -160,6 +246,8 @@ namespace SmartPharmacySystem.Forms
                 btnNavSales,
                 btnNavWastePrediction,
                 btnNavSuppliers,
+                btnNavManagePurchases,
+                btnNavPurchaseHistory,
                 btnNavBatchRecall,
                 btnNavReports,
                 btnNavUsers

@@ -21,6 +21,8 @@ namespace SmartPharmacySystem.Forms
         private Button btnNavSales = null!;
         private Button btnNavWastePrediction = null!;
         private Button btnNavSuppliers = null!;
+        private Button btnNavManagePurchases = null!;
+        private Button btnNavPurchaseHistory = null!;
         private Button btnNavBatchRecall = null!;
         private Button btnNavReports = null!;
         private Button btnNavUsers = null!;
@@ -105,14 +107,16 @@ namespace SmartPharmacySystem.Forms
             btnNavSales = CreateNavButton("Sales & Billing", 108, false);
             btnNavWastePrediction = CreateNavButton("Waste Prediction", 154, false);
             btnNavSuppliers = CreateNavButton("Suppliers & Purchases", 200, false);
-            btnNavBatchRecall = CreateNavButton("Batch Recall", 246, false);
-            btnNavReports = CreateNavButton("Reports", 292, false);
-            btnNavUsers = CreateNavButton("User Management", 338, false);
+            btnNavManagePurchases = CreateNavButton("Manage Purchases", 246, false);
+            btnNavPurchaseHistory = CreateNavButton("Report History", 292, false);
+            btnNavBatchRecall = CreateNavButton("Batch Recall", 338, false);
+            btnNavReports = CreateNavButton("Reports", 384, false);
+            btnNavUsers = CreateNavButton("User Management", 430, false);
 
             pnlSidebar.Controls.AddRange(new Control[]
             {
                 btnNavDashboard, btnNavInventory, btnNavSales, btnNavWastePrediction,
-                btnNavSuppliers, btnNavBatchRecall, btnNavReports, btnNavUsers
+                btnNavSuppliers,btnNavManagePurchases, btnNavPurchaseHistory, btnNavBatchRecall, btnNavReports, btnNavUsers
             });
 
             pnlContent = new Panel
