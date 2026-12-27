@@ -12,6 +12,6 @@ static class Program
         // see https://aka.ms/applicationconfiguration.
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new DashboardForm());
+        Application.Run(new LoginForm());
     }
 }

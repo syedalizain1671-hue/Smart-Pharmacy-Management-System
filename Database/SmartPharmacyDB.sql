@@ -18,6 +18,26 @@ CREATE TABLE Users (
     IsActive     BIT           NOT NULL DEFAULT 1,
     CreatedAt    DATETIME2     NOT NULL DEFAULT SYSDATETIME()
 );
+--- ==========================================================
+-- OTPVERIFICATION
+--- ===========================================================
+IF OBJECT_ID('dbo.OtpVerifications', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.OtpVerifications (
+        OtpID          INT IDENTITY(1,1) PRIMARY KEY,
+        UserID         INT           NOT NULL FOREIGN KEY REFERENCES dbo.Users(UserID),
+        Email          NVARCHAR(120) NOT NULL,
+        OtpCode        VARCHAR(64)   NOT NULL,
+        ExpiresAt      DATETIME2     NOT NULL,
+        IsUsed         BIT           NOT NULL DEFAULT 0,
+        FailedAttempts INT           NOT NULL DEFAULT 0,
+        CreatedAt      DATETIME2     NOT NULL DEFAULT SYSDATETIME()
+    );
+
+    CREATE NONCLUSTERED INDEX IX_OtpVerifications_User_Created
+        ON dbo.OtpVerifications (UserID, CreatedAt DESC);
+END
+GO
 
 ALTER TABLE Users
 ADD Email NVARCHAR(120) NULL;
