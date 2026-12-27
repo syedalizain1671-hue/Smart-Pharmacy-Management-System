@@ -45,9 +45,27 @@ namespace SmartPharmacySystem.Forms
 
             btnNavInventory.Click += async (_, _) =>
             {
-                // TODO: using var f = new MedicineForm(); f.ShowDialog(this);
-                ShowModulePlaceholder("Medicines & Inventory", "Haseeb Sheikh");
-                await LoadDashboardDataAsync();
+                SetActiveNavButton(btnNavInventory);
+                try
+                {
+                    using var f = new MedicineInventoryForm();
+                    f.StartPosition = FormStartPosition.CenterParent;
+                    f.ShowDialog(this);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(
+                        $"Medicines & Inventory form open error:\n{ex.Message}",
+                        "SAHA Care Pharmacy",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error
+                    );
+                }
+                finally
+                {
+                    SetActiveNavButton(btnNavDashboard);
+                    await LoadDashboardDataAsync();
+                }
             };
 
             btnNavSales.Click += async (_, _) =>
